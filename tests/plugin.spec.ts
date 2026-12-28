@@ -4,13 +4,13 @@ import manifest from "../src/manifest.js";
 import plugin from "../src/worker.js";
 
 describe("Starred Issues plugin", () => {
-  it("declares the page, sidebar, header action, database, and API surfaces", () => {
+  it("declares the page, sidebar, issue toolbar, database, and API surfaces", () => {
     expect(manifest.database?.coreReadTables).toContain("issues");
     expect(manifest.apiRoutes?.map((route) => route.routeKey)).toEqual([
       "list-stars", "get-star", "star-issue", "unstar-issue",
     ]);
     expect(manifest.ui?.slots?.map((slot) => slot.type)).toEqual([
-      "sidebar", "page", "issueHeaderAction",
+      "sidebar", "page", "toolbarButton",
     ]);
   });
 

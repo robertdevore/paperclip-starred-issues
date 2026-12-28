@@ -1,5 +1,4 @@
 import {
-  IssuesList,
   useHostContext,
   useHostLocation,
   useHostNavigation,
@@ -8,7 +7,9 @@ import {
   type PluginPageProps,
   type PluginSidebarProps,
 } from "@paperclipai/plugin-sdk/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+
+import { loadSummaries, type Summary } from "./summaries.js";
 
 const PLUGIN_ID = "robertdevore.paperclip-plugin-starred-issues";
 
@@ -39,10 +40,17 @@ function StarIcon({ filled }: { filled: boolean }) {
   );
 }
 
+// Issue outlets can omit companyPrefix even on company-scoped routes.
+function useStarredPath() {
+  const { pathname } = useHostLocation();
+  const prefix = pathname.split("/").filter(Boolean)[0];
+  return prefix ? `/${prefix}/starred` : "/starred";
+}
+
 export function StarredSidebar({ context }: PluginSidebarProps) {
   const navigation = useHostNavigation();
   const location = useHostLocation();
-  const href = "/starred";
+  const href = useStarredPath();
   const active = location.pathname.endsWith("/starred") || location.pathname === "/starred";
   return (
     <a
@@ -58,53 +66,64 @@ export function StarredSidebar({ context }: PluginSidebarProps) {
 }
 
 export function StarredPage({ context }: PluginPageProps) {
-  const [issueIds, setIssueIds] = useState<string[] | null>(null);
+  return context.companyId
+    ? <StarredList key={context.companyId} companyId={context.companyId} />
+    : <p>Select a company to view starred issues.</p>;
+}
+
+function StarredList({ companyId }: { companyId: string }) {
+  const navigation = useHostNavigation();
+  const [issues, setIssues] = useState<Summary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const refresh = useCallback(async () => {
-    if (!context.companyId) return;
-    setError(null);
-    try {
-      const response = await callStarApi<StarsResponse>(`/stars?companyId=${encodeURIComponent(context.companyId)}`);
-      setIssueIds(response.issueIds);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load starred issues.");
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const stars = await callStarApi<StarsResponse>(`/stars?companyId=${encodeURIComponent(companyId)}`, {
+          signal, cache: "no-store",
+        });
+        const rows = await loadSummaries(companyId, stars.issueIds, signal);
+        if (!signal.aborted) setIssues(rows);
+      } catch (cause) {
+        if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load starred issues.");
+      }
     }
-  }, [context.companyId]);
+    void load();
+    return () => controller.abort();
+  }, [companyId]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
-
-  if (!context.companyId) return <div className="p-6 text-sm text-muted-foreground">Select a company to view starred issues.</div>;
-  if (error) return <div className="p-6 text-sm text-destructive" role="alert">{error}</div>;
-  if (issueIds === null) return <div className="p-6 text-sm text-muted-foreground" role="status">Loading starred issues...</div>;
-  if (issueIds.length === 0) {
-    return (
-      <main className="mx-auto w-full max-w-7xl space-y-3 p-6">
-        <h1 className="text-xl font-semibold">Starred</h1>
-        <div className="rounded-lg border border-dashed border-border p-10 text-center">
-          <p className="font-medium">You haven&apos;t starred any issues yet.</p>
-          <p className="mt-1 text-sm text-muted-foreground">Star an issue from its issue page to find it here.</p>
-        </div>
-      </main>
-    );
-  }
-
+  if (error) return <p role="alert">{error}</p>;
+  if (!issues) return <p role="status">Loading starred issues…</p>;
   return (
     <main className="mx-auto w-full max-w-7xl space-y-4 p-6">
-      <div>
-        <h1 className="text-xl font-semibold">Starred</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Your starred issues, with the standard Paperclip task list controls.</p>
-      </div>
-      <IssuesList
-        companyId={context.companyId}
-        filters={{ issueIds }}
-        viewStateKey="paperclip:starred-issues-view"
-        createIssueLabel="Create task"
-      />
+      <h1 className="text-xl font-semibold">Starred</h1>
+      {!issues.length && <p>No visible starred issues. Open an issue and select Star issue.</p>}
+      <ul>
+        {issues.map(issue => (
+          <li key={issue.id} className="border-b py-2">
+            <a {...navigation.linkProps(`/issues/${encodeURIComponent(issue.identifier ?? issue.id)}`)}>
+              <strong>{issue.identifier}</strong> {issue.title} · {issue.status}
+            </a>
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }
 
-export function IssueStarAction({ context }: PluginDetailTabProps) {
+export function IssueStarAction(props: PluginDetailTabProps) {
+  const href = useStarredPath();
+  const navigation = useHostNavigation();
+  return (
+    <div className="flex items-center gap-2">
+      <StarToggle key={props.context.entityId} {...props} />
+      <a {...navigation.linkProps(href)} className="text-sm underline">View starred</a>
+    </div>
+  );
+}
+
+function StarToggle({ context }: PluginDetailTabProps) {
   const toast = usePluginToast();
   const hostContext = useHostContext();
   const [starred, setStarred] = useState(false);
@@ -118,7 +137,7 @@ export function IssueStarAction({ context }: PluginDetailTabProps) {
     void callStarApi<StarResponse>(`/issues/${encodeURIComponent(issueId)}/star`).then((response) => {
       if (!cancelled) { setStarred(response.starred); setLoaded(true); }
     }).catch((cause) => {
-      if (!cancelled) { setLoaded(true); toast({ title: "Unable to load star state", body: cause instanceof Error ? cause.message : "Please try again.", tone: "error" }); }
+      if (!cancelled) { toast({ title: "Unable to load star state", body: cause instanceof Error ? cause.message : "Please try again.", tone: "error" }); }
     });
     return () => { cancelled = true; };
   }, [issueId, toast]);
@@ -141,7 +160,7 @@ export function IssueStarAction({ context }: PluginDetailTabProps) {
   return (
     <button
       type="button"
-      className={`inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${starred ? "text-amber-500" : ""}`}
+      className={`inline-flex gap-2 px-3 py-2 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${starred ? "text-amber-500" : ""}`}
       onClick={(event) => { event.stopPropagation(); void toggle(); }}
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
       disabled={pending || !loaded}
@@ -150,6 +169,7 @@ export function IssueStarAction({ context }: PluginDetailTabProps) {
       aria-pressed={starred}
     >
       <StarIcon filled={starred} />
+      {starred ? "Remove from starred" : "Star issue"}
     </button>
   );
 }

@@ -1,43 +1,29 @@
 # Starred Issues for Paperclip
 
-Add personal starred issues to Paperclip: a **Starred** sidebar page, a star toggle in every issue header, and persistent per-user storage.
+Save issues per user with the **Star issue** button and open **View starred** from the issue.
 
-This is a published, ready-to-install Paperclip plugin.
+Follow [Local development](#local-development) to test this checkout.
 
 - npm: [`@robertdevore/paperclip-plugin-starred-issues`](https://www.npmjs.com/package/@robertdevore/paperclip-plugin-starred-issues)
 - Source and releases: [github.com/robertdevore/paperclip-starred-issues](https://github.com/robertdevore/paperclip-starred-issues)
-- Current release: [`v0.1.2`](https://github.com/robertdevore/paperclip-starred-issues/releases/tag/v0.1.2)
-
-## Install the published plugin
-
-Install it into a Paperclip instance with the Paperclip CLI or Plugin Manager:
-
-```bash
-paperclipai plugin install @robertdevore/paperclip-plugin-starred-issues
-paperclipai plugin inspect robertdevore.paperclip-plugin-starred-issues
-```
-
-The inspection should report `status=ready`. Once installed, reload Paperclip if necessary. You will see **Starred** in the sidebar and a star button in each issue header.
+- Repository version `v0.1.3`
 
 ## Requirements
 
 - Paperclip with external plugin support.
-- Node.js 20 or newer on the Paperclip host.
+- Node.js 24.11 or newer for the checked Paperclip host.
 
-### Current Paperclip compatibility status
+### Current Paperclip compatibility
 
-This plugin is a reference implementation for two Paperclip extension points that are not currently available in the published Paperclip host/SDK. It is not expected to work on an unmodified Paperclip release until these features are accepted upstream:
+For quick access, Paperclip already lets you pin a recent task in the coordinator sidebar. Use this plugin for a separate, personal starred list. Pins and stars are independent.
 
-- `issueHeaderAction` is a core UI slot. Paperclip renders the slot in the issue header and passes the issue context to the plugin component.
-- `issueIds` is a core `IssuesList` filter. Paperclip carries the list of IDs through the SDK and issue-list API so the plugin can reuse the native list UI.
-
-These are host features, not methods that a plugin author can implement inside the plugin while still using the native Paperclip issue header and issue-list controls. The compatibility shims (`src/manifest.ts` and `src/host-compat.d.ts`) only let the plugin compile against the current published SDK; they do not add the missing host behavior. The plugin uses Paperclip’s board-authenticated plugin API routes; in authenticated deployments, stars are personal to the signed-in user.
+Upstream Paperclip at `820014bd` rejects the published 0.1.2 manifest’s `issueHeaderAction`. The SDK also lacks the `IssuesList` filter for `issueIds`. This build uses an issue toolbar button and the board’s issue summaries endpoint in batches of 50. It preserves star order and omits inaccessible issues. Native list controls are unavailable. Authenticated users have separate stars. A local trusted board shares its local identity.
 
 ## How it works
 
-- Open an issue and select the star button in the issue header.
-- Open **Starred** in the sidebar to see your starred issues.
-- Use the standard Paperclip issue-list controls on the Starred page.
+- Open an issue and select **Star issue**.
+- Open **View starred** or use **Starred** on hosts with plugin sidebar links to see your starred issues.
+- Select an issue to reopen it.
 - Select the star button again to remove an issue from Starred.
 
 The plugin stores only `(user_id, issue_id, created_at)` in its own `issue_stars` table. Duplicate stars are prevented by the composite primary key, and stars are removed automatically when an issue is deleted.

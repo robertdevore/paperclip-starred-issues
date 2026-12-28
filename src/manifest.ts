@@ -1,13 +1,11 @@
 import type { PaperclipPluginManifestV1 } from "@paperclipai/plugin-sdk";
 
-// The host extension is available in the Paperclip runtime before it is
-// present in every published SDK type snapshot.
-const manifest = {
+const manifest: PaperclipPluginManifestV1 = {
   id: "robertdevore.paperclip-plugin-starred-issues",
   apiVersion: 1,
-  version: "0.1.2",
+  version: "0.1.3",
   displayName: "Starred Issues",
-  description: "Personal starred issues for Paperclip with a sidebar page and issue-header toggle.",
+  description: "Personal starred issues for Paperclip with a sidebar page and issue toolbar.",
   author: "Robert DeVore",
   categories: ["ui"],
   capabilities: [
@@ -78,7 +76,7 @@ const manifest = {
         routePath: "starred",
       },
       {
-        type: "issueHeaderAction",
+        type: "toolbarButton",
         id: "issue-star-action",
         displayName: "Star issue",
         exportName: "IssueStarAction",
@@ -87,6 +85,6 @@ const manifest = {
       }
     ]
   }
-} as unknown as PaperclipPluginManifestV1;
+};
 
 export default manifest;
